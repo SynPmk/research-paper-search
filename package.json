@@ -1,0 +1,14 @@
+{
+  "name": "research-paper-search",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A lightweight search engine for recent scholarly papers",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

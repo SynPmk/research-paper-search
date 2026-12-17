@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f4">
+    <meta name="description" content="Find recent scholarly papers by research interest and discipline, with transparent citation-based ranking.">
+    <title>Fieldnotes — Research paper search</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Fieldnotes home">
+        <span class="brand-mark" aria-hidden="true">f.</span>
+        <span>fieldnotes</span>
+      </a>
+      <span class="topbar-note"><span class="live-dot"></span> Open scholarly discovery</span>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span> A clearer view of the literature</div>
+        <h1>Find the work<br>moving <em>your field</em> forward.</h1>
+        <p class="intro-copy">Explore recent research matched to your interests. Every result links back to its scholarly source, with ranking signals you can actually inspect.</p>
+      </section>
+
+      <section class="search-panel" aria-label="Search scholarly papers">
+        <form id="search-form">
+          <div class="search-field">
+            <label for="interest">What are you researching?</label>
+            <div class="input-wrap">
+              <span class="search-icon" aria-hidden="true"></span>
+              <input id="interest" name="interest" type="search" minlength="3" maxlength="160" placeholder="e.g. large language models in clinical diagnosis" required>
+            </div>
+          </div>
+          <div class="select-field">
+            <label for="discipline">Discipline</label>
+            <select id="discipline" name="discipline">
+              <option>Any discipline</option>
+              <option>Biology &amp; life sciences</option>
+              <option>Computer science</option>
+              <option>Economics &amp; business</option>
+              <option>Engineering</option>
+              <option>Environmental science</option>
+              <option>Medicine &amp; health</option>
+              <option>Physics &amp; astronomy</option>
+              <option>Psychology</option>
+              <option>Social sciences</option>
+            </select>
+          </div>
+          <div class="select-field range-field">
+            <label for="years">Published within</label>
+            <select id="years" name="years">
+              <option value="1">Past year</option>
+              <option value="3" selected>Past 3 years</option>
+              <option value="5">Past 5 years</option>
+              <option value="10">Past 10 years</option>
+            </select>
+          </div>
+          <button class="search-button" type="submit">
+            <span>Search papers</span><span class="button-arrow" aria-hidden="true">↗</span>
+          </button>
+        </form>
+        <div class="search-footer">
+          <span><span class="source-star">✳</span> Powered by OpenAlex</span>
+          <span>No account or API key needed</span>
+        </div>
+      </section>
+
+      <section class="results-section" aria-live="polite" aria-busy="false">
+        <div id="results"></div>
+      </section>
+
+      <section class="trust-note">
+        <div class="trust-icon" aria-hidden="true">i</div>
+        <p><strong>How ranking works</strong> Results are ordered by OpenAlex citation counts, then publication year. Citations are a visible, cumulative attention signal—not a peer review score or a measure of research quality. Personal ratings are not available in this data source. Coverage and citation counts can be incomplete, especially for newer papers.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>FIELDNOTES <span class="footer-divider">/</span> SCHOLARLY SEARCH</span>
+      <span>Metadata from <a href="https://openalex.org" target="_blank" rel="noreferrer">OpenAlex</a>. Always verify details at the source.</span>
+    </footer>
+  </body>
+</html>
