@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createServer } from "../server.js";
+import { handleAssistant } from "../api/assistant.js";
 import { handleSearch } from "../api/search.js";
+import { generateResearchBrief, validateAssistantInput } from "../src/assistant.js";
+import { allowRequest } from "../src/rate-limit.js";
 import { buildOpenAlexUrl, normalizeWorks, validateSearch } from "../src/search.js";
 
 const validInput = {
@@ -72,6 +75,87 @@ test("returns no fabricated records for an invalid upstream payload", () => {
   assert.deepEqual(normalizeWorks(null), []);
 });
 
+test("validates the AI question and reassembles OpenAlex inverted-index abstracts", () => {
+  assert.equal(validateAssistantInput({
+    question: "What are current methods for evaluation?",
+    discipline: "Computer science",
+    years: "3",
+  }).ok, true);
+  assert.equal(validateAssistantInput({
+    question: "short",
+    discipline: "Computer science",
+    years: "3",
+  }).ok, false);
+  const [paper] = normalizeWorks({
+    results: [{
+      title: "Abstract paper",
+      abstract_inverted_index: { methods: [2], New: [0], work: [1] },
+    }],
+  }, { includeAbstract: true });
+  assert.equal(paper.abstract, "New work methods");
+});
+
+test("generates a research brief grounded in retrieved papers", async () => {
+  const requests = [];
+  const result = await generateResearchBrief({
+    question: "What methods are used to improve graph interpretability?",
+    discipline: "Computer science",
+    years: "3",
+  }, {
+    env: { OPENAI_API_KEY: "test-secret", OPENAI_MODEL: "test-model" },
+    fetchImpl: async (url, options) => {
+      requests.push({ url: String(url), options });
+      if (requests.length === 1) {
+        return Response.json({
+          results: [{
+            id: "https://openalex.org/W123",
+            doi: "https://doi.org/10.1000/test",
+            title: "Interpretable graph learning",
+            publication_year: 2025,
+            cited_by_count: 11,
+            authorships: [{ author: { display_name: "A. Author" } }],
+            abstract_inverted_index: { explanation: [2], "We": [0], compare: [1] },
+          }],
+        });
+      }
+      const requestBody = JSON.parse(options.body);
+      assert.equal(options.headers.authorization, "Bearer test-secret");
+      assert.equal(requestBody.model, "test-model");
+      assert.match(requestBody.messages[1].content, /We compare explanation/);
+      return Response.json({
+        choices: [{ message: { content: "Methods are compared in [1]." } }],
+      });
+    },
+  });
+
+  assert.equal(result.status, 200);
+  assert.match(result.payload.answer, /\[1\]/);
+  assert.equal(result.payload.sources[0].title, "Interpretable graph learning");
+  assert.equal(requests.length, 2);
+  assert.equal(new URL(requests[0].url).searchParams.get("per-page"), "8");
+  assert.match(new URL(requests[0].url).searchParams.get("select"), /abstract_inverted_index/);
+});
+
+test("does not call providers when the private AI key is missing", async () => {
+  let fetchCalls = 0;
+  const result = await generateResearchBrief({
+    question: "What methods are used to improve graph interpretability?",
+    discipline: "Computer science",
+    years: "3",
+  }, { env: {}, fetchImpl: async () => { fetchCalls += 1; } });
+  assert.equal(result.status, 503);
+  assert.match(result.payload.error, /OPENAI_API_KEY/);
+  assert.equal(fetchCalls, 0);
+});
+
+test("applies a bounded per-client request window", () => {
+  const key = `rate-limit-test-${Date.now()}`;
+  assert.equal(allowRequest(key, { limit: 2, windowMs: 1000, now: 10 }), true);
+  assert.equal(allowRequest(key, { limit: 2, windowMs: 1000, now: 11 }), true);
+  assert.equal(allowRequest(key, { limit: 2, windowMs: 1000, now: 12 }), false);
+  assert.equal(allowRequest(key, { limit: 2, windowMs: 1000, now: 1010 }), true);
+});
+
 function mockResponse() {
   return {
     headers: {},
@@ -90,6 +174,42 @@ function mockResponse() {
     },
   };
 }
+
+test("Vercel assistant function enforces POST and forwards AI service results", async () => {
+  const methodResponse = mockResponse();
+  await handleAssistant({ method: "GET" }, methodResponse, { env: {} });
+  assert.equal(methodResponse.statusCode, 405);
+  assert.equal(methodResponse.headers.Allow, "POST");
+
+  const response = mockResponse();
+  await handleAssistant({
+    method: "POST",
+    body: {
+      question: "What methods are used to improve graph interpretability?",
+      discipline: "Computer science",
+      years: "3",
+    },
+  }, response, { env: {} });
+  assert.equal(response.statusCode, 503);
+  assert.match(response.body.error, /OPENAI_API_KEY/);
+
+  const clientIp = `test-ip-${Date.now()}`;
+  let finalResponse;
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    finalResponse = mockResponse();
+    await handleAssistant({
+      method: "POST",
+      ip: clientIp,
+      body: {
+        question: "What methods are used to improve graph interpretability?",
+        discipline: "Computer science",
+        years: "3",
+      },
+    }, finalResponse, { env: {} });
+  }
+  assert.equal(finalResponse.statusCode, 429);
+  assert.equal(finalResponse.headers["Retry-After"], "60");
+});
 
 test("Vercel search function validates and returns OpenAlex records", async () => {
   const response = mockResponse();
@@ -168,6 +288,37 @@ test("serves the application shell", async () => {
   const response = await fetch(origin);
   assert.equal(response.status, 200);
   assert.match(await response.text(), /Find the work/);
+  const searchModule = await fetch(`${origin}/src/search.js`);
+  assert.equal(searchModule.status, 200);
+  assert.match(await searchModule.text(), /buildOpenAlexUrl/);
+});
+
+test("local assistant route rejects malformed JSON and reports missing provider setup", async () => {
+  const localServer = createServer({ assistantOptions: { env: {} } });
+  await new Promise((resolve) => localServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const origin = `http://127.0.0.1:${localServer.address().port}`;
+    const invalid = await fetch(`${origin}/api/assistant`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{invalid",
+    });
+    assert.equal(invalid.status, 400);
+
+    const missingKey = await fetch(`${origin}/api/assistant`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        question: "What methods are used to improve graph interpretability?",
+        discipline: "Computer science",
+        years: "3",
+      }),
+    });
+    assert.equal(missingKey.status, 503);
+    assert.match((await missingKey.json()).error, /OPENAI_API_KEY/);
+  } finally {
+    await new Promise((resolve) => localServer.close(resolve));
+  }
 });
 
 test("turns upstream errors into a clear service response", async () => {

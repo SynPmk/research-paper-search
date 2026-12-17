@@ -7,12 +7,14 @@ import {
   normalizeWorks,
   validateSearch,
 } from "./src/search.js";
+import { generateResearchBrief } from "./src/assistant.js";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const staticFiles = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+  ["/src/search.js", ["src/search.js", "text/javascript; charset=utf-8"]],
 ]);
 
 function sendJson(response, status, payload) {
@@ -23,11 +25,40 @@ function sendJson(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
-export function createServer({ fetchImpl = fetch } = {}) {
+export function createServer({ fetchImpl = fetch, assistantOptions = {} } = {}) {
   return createHttpServer(async (request, response) => {
     const requestUrl = new URL(request.url, "http://localhost");
 
     if (request.method !== "GET") {
+      if (requestUrl.pathname === "/api/assistant") {
+        if (request.method !== "POST") {
+          response.setHeader("Allow", "POST");
+          sendJson(response, 405, { error: "Only POST requests are supported." });
+          return;
+        }
+
+        try {
+          let body = "";
+          for await (const chunk of request) {
+            body += chunk;
+            if (Buffer.byteLength(body) > 16_384) {
+              sendJson(response, 413, { error: "Request body is too large." });
+              return;
+            }
+          }
+          const input = JSON.parse(body);
+          const result = await generateResearchBrief(input, { ...assistantOptions, fetchImpl });
+          sendJson(response, result.status, result.payload);
+        } catch (error) {
+          sendJson(
+            response,
+            error instanceof SyntaxError ? 400 : 502,
+            { error: error instanceof SyntaxError ? "Request body must be valid JSON." : "The research assistant could not complete this request." },
+          );
+        }
+        return;
+      }
+
       sendJson(response, 405, { error: "Only GET requests are supported." });
       return;
     }

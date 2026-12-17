@@ -3,6 +3,8 @@ import { buildOpenAlexUrl, normalizeWorks } from "./src/search.js";
 const form = document.querySelector("#search-form");
 const results = document.querySelector("#results");
 const resultsSection = document.querySelector(".results-section");
+const assistantForm = document.querySelector("#assistant-form");
+const assistantResult = document.querySelector("#assistant-result");
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -100,5 +102,47 @@ form.addEventListener("submit", async (event) => {
     results.innerHTML = `<div class="error-state"><div class="error-mark">!</div><div><h2>Search couldn’t be completed.</h2><p>${escapeHtml(error.message || "Check your connection and try again.")}</p></div></div>`;
   } finally {
     resultsSection.setAttribute("aria-busy", "false");
+  }
+});
+
+assistantForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!assistantForm.reportValidity()) return;
+
+  if (window.location.hostname.endsWith(".github.io")) {
+    assistantResult.innerHTML = `<div class="error-state"><div class="error-mark">!</div><div><h2>AI answers aren’t configured on this static demo.</h2><p>Deploy the repository to Vercel and set the server-side <code>OPENAI_API_KEY</code> as described in the <a href="https://github.com/SynPmk/research-paper-search#deploy-the-ai-enabled-demo">deployment guide</a>. Use the Vercel URL for the AI-enabled demo.</p></div></div>`;
+    return;
+  }
+
+  const body = {
+    question: new FormData(assistantForm).get("question"),
+    discipline: document.querySelector("#discipline").value,
+    years: document.querySelector("#years").value,
+  };
+  assistantResult.innerHTML = `<div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Reviewing recent papers and preparing a sourced brief…</span></div>`;
+
+  try {
+    const response = await fetch("/api/assistant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The research brief could not be generated.");
+
+    const sources = Array.isArray(data.sources) ? data.sources : [];
+    const sourceList = sources.length
+      ? `<div class="ai-sources"><h3>Sources retrieved from OpenAlex</h3><ol>${sources.map((source) => {
+          const safeUrl = source.paperUrl && /^https?:\/\//i.test(source.paperUrl)
+            ? source.paperUrl
+            : null;
+          const title = `${escapeHtml(source.title)}${source.year ? ` (${escapeHtml(source.year)})` : ""}`;
+          return `<li>${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}${source.venue ? ` <span>· ${escapeHtml(source.venue)}</span>` : ""}</li>`;
+        }).join("")}</ol></div>`
+      : "";
+    assistantResult.innerHTML = `<article class="ai-answer"><div class="ai-answer-label">Research brief${data.model ? ` · ${escapeHtml(data.model)}` : ""}</div><p>${escapeHtml(data.answer).replace(/\n/g, "<br>")}</p>${sourceList}</article>`;
+  } catch (error) {
+    assistantResult.innerHTML = `<div class="error-state"><div class="error-mark">!</div><div><h2>Couldn’t generate a research brief.</h2><p>${escapeHtml(error.message || "Check the connection and server configuration, then try again.")}</p></div></div>`;
   }
 });

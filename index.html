@@ -75,6 +75,27 @@
         <div id="results"></div>
       </section>
 
+      <section class="assistant-panel" aria-labelledby="assistant-heading">
+        <div class="assistant-heading">
+          <div class="assistant-mark" aria-hidden="true">✳</div>
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> Evidence-grounded AI</div>
+            <h2 id="assistant-heading">Ask the research assistant<span class="heading-period">.</span></h2>
+          </div>
+        </div>
+        <p class="assistant-intro">Get a concise answer synthesized from recent papers and abstracts. Every answer is grounded in linked sources—not a substitute for reading them.</p>
+        <form id="assistant-form">
+          <label for="assistant-question">What would you like to understand?</label>
+          <textarea id="assistant-question" name="question" minlength="10" maxlength="500" required placeholder="e.g. What approaches are emerging for making graph neural networks more interpretable?"></textarea>
+          <div class="assistant-form-footer">
+            <span>Uses your selected discipline and publication range above</span>
+            <button type="submit" class="assistant-button"><span>Generate research brief</span><span aria-hidden="true">↗</span></button>
+          </div>
+        </form>
+        <div id="assistant-result" aria-live="polite"></div>
+        <p class="assistant-note">AI synthesis can be mistaken or incomplete. Verify claims against the cited papers. Requires an OpenAI API key on the server; never enter a key in this page.</p>
+      </section>
+
       <section class="trust-note">
         <div class="trust-icon" aria-hidden="true">i</div>
         <p><strong>How ranking works</strong> Results are ordered by OpenAlex citation counts, then publication year. Citations are a visible, cumulative attention signal—not a peer review score or a measure of research quality. Personal ratings are not available in this data source. Coverage and citation counts can be incomplete, especially for newer papers.</p>

@@ -36,7 +36,11 @@ export function validateSearch({ interest, discipline, years }) {
   };
 }
 
-export function buildOpenAlexUrl({ interest, discipline, years }, now = new Date()) {
+export function buildOpenAlexUrl(
+  { interest, discipline, years },
+  now = new Date(),
+  { perPage = 25, includeAbstract = false } = {},
+) {
   const cutoff = new Date(now);
   cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
   const fromDate = cutoff.toISOString().slice(0, 10);
@@ -47,15 +51,26 @@ export function buildOpenAlexUrl({ interest, discipline, years }, now = new Date
   url.searchParams.set("search", terms);
   url.searchParams.set("filter", `from_publication_date:${fromDate}`);
   url.searchParams.set("sort", "cited_by_count:desc");
-  url.searchParams.set("per-page", "25");
+  url.searchParams.set("per-page", String(perPage));
   url.searchParams.set(
     "select",
-    "id,doi,title,publication_year,publication_date,cited_by_count,authorships,primary_location,open_access",
+    [
+      "id",
+      "doi",
+      "title",
+      "publication_year",
+      "publication_date",
+      "cited_by_count",
+      "authorships",
+      "primary_location",
+      "open_access",
+      ...(includeAbstract ? ["abstract_inverted_index"] : []),
+    ].join(","),
   );
   return url;
 }
 
-export function normalizeWorks(payload) {
+export function normalizeWorks(payload, { includeAbstract = false } = {}) {
   if (!payload || !Array.isArray(payload.results)) return [];
 
   return payload.results
@@ -88,10 +103,28 @@ export function normalizeWorks(payload) {
           openAlexUrl,
         openAlexUrl,
         isOpenAccess: work.open_access?.is_oa === true,
+        ...(includeAbstract
+          ? { abstract: reconstructAbstract(work.abstract_inverted_index) }
+          : {}),
       };
     })
     .sort((a, b) => {
       const citations = (b.citationCount ?? -1) - (a.citationCount ?? -1);
       return citations || (b.year ?? 0) - (a.year ?? 0);
     });
+}
+
+function reconstructAbstract(invertedIndex) {
+  if (!invertedIndex || typeof invertedIndex !== "object") return "";
+  const words = [];
+  for (const [word, positions] of Object.entries(invertedIndex)) {
+    if (!Array.isArray(positions)) continue;
+    for (const position of positions) {
+      if (Number.isInteger(position) && position >= 0 && position < 20_000) {
+        words.push([position, word]);
+      }
+    }
+  }
+  words.sort((a, b) => a[0] - b[0]);
+  return words.map(([, word]) => word).join(" ").slice(0, 3_000);
 }
