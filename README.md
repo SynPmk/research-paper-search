@@ -28,10 +28,8 @@ The tests cover input validation, query construction, response normalization, th
 
 ## Deploy for a public demo
 
-The project is configured for Vercel: the static UI is hosted at the project root and `/api/search` runs as a serverless Node.js function. No secrets or environment variables are needed.
+Every push to `main` automatically tests and deploys a static version to GitHub Pages. Once the first deployment succeeds, share this stable URL with recruiters:
 
-1. Import `SynPmk/research-paper-search` at [vercel.com/new](https://vercel.com/new) and deploy with the defaults.
-2. Share the generated `*.vercel.app` URL with recruiters. Vercel will redeploy from pushes to the production branch; enable GitHub integration when importing.
-3. Use **Settings → Domains** in Vercel if you want to attach a custom domain.
+[https://synpmk.github.io/research-paper-search/](https://synpmk.github.io/research-paper-search/)
 
-The repository's GitHub Actions workflow runs the test suite on pushes to `main` and on pull requests. The Vercel project itself is owned by the account that imports the repository; a GitHub repository alone cannot provision or guarantee a live hosting URL. The public OpenAlex API and Vercel availability remain external dependencies.
+The Pages build runs the test suite before deploying. It uses no secrets or paid hosting account: GitHub Pages serves the static UI, which queries OpenAlex's public API directly (OpenAlex permits browser CORS requests). The local Node server and serverless route remain available for other deployment options. The live demo depends on GitHub Pages and OpenAlex availability.

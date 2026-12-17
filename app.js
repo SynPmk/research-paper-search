@@ -1,3 +1,5 @@
+import { buildOpenAlexUrl, normalizeWorks } from "./src/search.js";
+
 const form = document.querySelector("#search-form");
 const results = document.querySelector("#results");
 const resultsSection = document.querySelector(".results-section");
@@ -79,9 +81,20 @@ form.addEventListener("submit", async (event) => {
   results.innerHTML = `<div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Looking across recent research…</span></div>`;
 
   try {
-    const response = await fetch(`/api/search?${params}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Search failed. Please try again.");
+    const isGitHubPages = window.location.hostname.endsWith(".github.io");
+    const endpoint = isGitHubPages
+      ? buildOpenAlexUrl({
+          interest: formValues.interest,
+          discipline: formValues.discipline,
+          years: Number(formValues.years),
+        })
+      : `/api/search?${params}`;
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(15_000) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Search failed. Please try again.");
+    const data = isGitHubPages
+      ? { papers: normalizeWorks(payload), searchedAt: new Date().toISOString() }
+      : payload;
     renderResults(data, formValues);
   } catch (error) {
     results.innerHTML = `<div class="error-state"><div class="error-mark">!</div><div><h2>Search couldn’t be completed.</h2><p>${escapeHtml(error.message || "Check your connection and try again.")}</p></div></div>`;
